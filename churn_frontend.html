@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Churn Prediction</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #08060e; --surface: #0f0c18; --border: #1e1830;
+  --accent: #a78bfa; --pos: #00e5a0; --neg: #ff4d6d; --warn: #fbbf24;
+  --text: #e0d8f0; --muted: #5a4a7a; --font: 'DM Mono', monospace;
+}
+body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
+
+header { padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.logo { font-family: 'Syne', sans-serif; font-size: 1.1rem; font-weight: 800; }
+.logo span { color: var(--accent); }
+.status-pill { font-size: 0.6rem; letter-spacing: 0.15em; text-transform: uppercase; padding: 0.25rem 0.75rem; border-radius: 20px; background: rgba(0,229,160,0.1); color: var(--pos); border: 1px solid rgba(0,229,160,0.2); }
+
+.layout { display: grid; grid-template-columns: 1fr 1fr; min-height: calc(100vh - 57px); }
+
+/* ── LEFT PANEL ── */
+.left { padding: 2rem; border-right: 1px solid var(--border); overflow-y: auto; }
+.section-title { font-size: 0.6rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); margin-bottom: 1rem; }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.5rem; }
+.field { display: flex; flex-direction: column; gap: 0.35rem; }
+.field label { font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.field input, .field select {
+  background: var(--surface); border: 1px solid var(--border); color: var(--text);
+  font-family: var(--font); font-size: 0.75rem; padding: 0.5rem 0.65rem;
+  border-radius: 3px; outline: none; transition: border-color 0.2s; width: 100%;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); }
+.field select option { background: var(--surface); }
+
+.predict-btn {
+  width: 100%; padding: 0.75rem; background: var(--accent); color: #000;
+  border: none; border-radius: 3px; font-family: var(--font); font-size: 0.8rem;
+  font-weight: 700; cursor: pointer; letter-spacing: 0.05em; transition: opacity 0.2s;
+}
+.predict-btn:hover { opacity: 0.85; }
+.predict-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.presets { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.preset-btn {
+  font-size: 0.6rem; padding: 0.3rem 0.65rem; border-radius: 2px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+  font-family: var(--font); transition: all 0.2s; letter-spacing: 0.05em;
+}
+.preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── RIGHT PANEL ── */
+.right { padding: 2rem; display: flex; flex-direction: column; gap: 1.5rem; }
+
+.result-card { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1.5rem; }
+
+.risk-display { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+.risk-tier { font-family: 'Syne', sans-serif; font-size: 1.5rem; font-weight: 800; }
+.prob-big { font-family: 'Syne', sans-serif; font-size: 3rem; font-weight: 800; line-height: 1; }
+
+.prob-bar-wrap { height: 8px; background: var(--border); border-radius: 4px; margin-bottom: 1.5rem; overflow: hidden; }
+.prob-bar { height: 100%; border-radius: 4px; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
+
+.factors-title { font-size: 0.6rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.75rem; }
+.factor-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.factor-item { display: flex; align-items: center; gap: 0.75rem; font-size: 0.7rem; }
+.factor-name { width: 160px; flex-shrink: 0; color: var(--text); }
+.factor-bar-wrap { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.factor-bar { height: 100%; border-radius: 3px; }
+.factor-val { width: 45px; text-align: right; font-size: 0.65rem; }
+
+.action-box { border-radius: 3px; padding: 0.75rem 1rem; font-size: 0.7rem; line-height: 1.6; }
+
+.empty-state { color: var(--muted); font-size: 0.75rem; text-align: center; padding: 4rem 2rem; border: 1px dashed var(--border); border-radius: 4px; line-height: 1.8; }
+
+.critical { color: #ff4d6d; }
+.high     { color: #fbbf24; }
+.medium   { color: #60a5fa; }
+.low      { color: #00e5a0; }
+
+@media (max-width: 768px) {
+  .layout { grid-template-columns: 1fr; }
+  .left { border-right: none; border-bottom: 1px solid var(--border); }
+  .form-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Churn<span>.</span>AI</div>
+  <div class="status-pill" id="statusPill">checking...</div>
+</header>
+
+<div class="layout">
+  <!-- LEFT -->
+  <div class="left">
+    <div class="section-title">Quick Presets</div>
+    <div class="presets">
+      <button class="preset-btn" onclick="loadPreset('high')">⚠ High Risk</button>
+      <button class="preset-btn" onclick="loadPreset('low')">✓ Low Risk</button>
+      <button class="preset-btn" onclick="loadPreset('medium')">~ Medium Risk</button>
+    </div>
+
+    <div class="section-title">Customer Data</div>
+    <div class="form-grid">
+      <div class="field">
+        <label>Customer ID</label>
+        <input type="text" id="customer_id" value="cust_001">
+      </div>
+      <div class="field">
+        <label>Tenure (months)</label>
+        <input type="number" id="tenure_months" value="8" min="0">
+      </div>
+      <div class="field">
+        <label>Monthly Charges ($)</label>
+        <input type="number" id="monthly_charges" value="65.5" step="0.01" min="0">
+      </div>
+      <div class="field">
+        <label>Total Charges ($)</label>
+        <input type="number" id="total_charges" value="524" step="0.01" min="0">
+      </div>
+      <div class="field">
+        <label>Support Tickets (90d)</label>
+        <input type="number" id="support_tickets_90d" value="3" min="0">
+      </div>
+      <div class="field">
+        <label>Days Since Last Login</label>
+        <input type="number" id="days_since_last_login" value="45" min="0">
+      </div>
+      <div class="field">
+        <label>Monthly Usage (mins)</label>
+        <input type="number" id="monthly_usage_minutes" value="120" min="0">
+      </div>
+      <div class="field">
+        <label>Payment Failures (12m)</label>
+        <input type="number" id="payment_failures_12m" value="1" min="0">
+      </div>
+      <div class="field">
+        <label>Plan Tier</label>
+        <select id="plan_tier">
+          <option value="basic">Basic</option>
+          <option value="standard">Standard</option>
+          <option value="premium">Premium</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Contract Type</label>
+        <select id="contract_type">
+          <option value="month-to-month">Month-to-Month</option>
+          <option value="one_year">One Year</option>
+          <option value="two_year">Two Year</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Tech Support</label>
+        <select id="has_tech_support">
+          <option value="0">No</option>
+          <option value="1">Yes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>International Plan</label>
+        <select id="international_plan">
+          <option value="0">No</option>
+          <option value="1">Yes</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="predict-btn" onclick="predict()" id="predictBtn">▶ Predict Churn</button>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right">
+    <div id="emptyState" class="empty-state">
+      Fill in customer data and click<br><strong>Predict Churn</strong><br>to see risk analysis &amp; SHAP explanations.
+    </div>
+    <div id="resultArea" style="display:none; flex-direction:column; gap:1rem;">
+
+      <div class="result-card">
+        <div class="risk-display">
+          <div>
+            <div style="font-size:0.6rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-bottom:0.3rem">Churn Probability</div>
+            <div class="prob-big" id="probDisplay">--</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:0.6rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-bottom:0.3rem">Risk Tier</div>
+            <div class="risk-tier" id="tierDisplay">--</div>
+          </div>
+        </div>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar" id="probBar" style="width:0%"></div>
+        </div>
+
+        <div class="factors-title">Top Risk Factors (SHAP)</div>
+        <div class="factor-list" id="factorList"></div>
+      </div>
+
+      <div class="action-box" id="actionBox"></div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://127.0.0.1:8000';
+
+// ── Status check ──────────────────────────────────────────────────────────────
+async function checkStatus() {
+  try {
+    const r = await fetch(`${API}/health`);
+    const d = await r.json();
+    const pill = document.getElementById('statusPill');
+    if (d.status === 'ok') {
+      pill.textContent = `Model loaded · AUC ${d.metrics?.roc_auc ?? ''}`;
+      pill.style.color = 'var(--pos)';
+    }
+  } catch { document.getElementById('statusPill').textContent = 'API offline'; }
+}
+
+// ── Presets ───────────────────────────────────────────────────────────────────
+const PRESETS = {
+  high: {
+    customer_id: 'cust_high_risk', tenure_months: 3, monthly_charges: 89.5,
+    total_charges: 268, support_tickets_90d: 6, days_since_last_login: 90,
+    monthly_usage_minutes: 30, payment_failures_12m: 4,
+    plan_tier: 'basic', contract_type: 'month-to-month', has_tech_support: '0', international_plan: '0'
+  },
+  low: {
+    customer_id: 'cust_low_risk', tenure_months: 60, monthly_charges: 45,
+    total_charges: 2700, support_tickets_90d: 0, days_since_last_login: 2,
+    monthly_usage_minutes: 3000, payment_failures_12m: 0,
+    plan_tier: 'premium', contract_type: 'two_year', has_tech_support: '1', international_plan: '0'
+  },
+  medium: {
+    customer_id: 'cust_medium_risk', tenure_months: 18, monthly_charges: 65,
+    total_charges: 1170, support_tickets_90d: 2, days_since_last_login: 30,
+    monthly_usage_minutes: 500, payment_failures_12m: 1,
+    plan_tier: 'standard', contract_type: 'one_year', has_tech_support: '1', international_plan: '0'
+  }
+};
+
+function loadPreset(name) {
+  const p = PRESETS[name];
+  Object.keys(p).forEach(k => {
+    const el = document.getElementById(k);
+    if (el) el.value = p[k];
+  });
+}
+
+// ── Predict ───────────────────────────────────────────────────────────────────
+async function predict() {
+  const btn = document.getElementById('predictBtn');
+  btn.disabled = true;
+  btn.textContent = 'Predicting...';
+
+  const payload = {
+    customer_id:            document.getElementById('customer_id').value,
+    tenure_months:          +document.getElementById('tenure_months').value,
+    monthly_charges:        +document.getElementById('monthly_charges').value,
+    total_charges:          +document.getElementById('total_charges').value,
+    num_products:           1,
+    support_tickets_90d:    +document.getElementById('support_tickets_90d').value,
+    days_since_last_login:  +document.getElementById('days_since_last_login').value,
+    monthly_usage_minutes:  +document.getElementById('monthly_usage_minutes').value,
+    payment_failures_12m:   +document.getElementById('payment_failures_12m').value,
+    plan_tier:              document.getElementById('plan_tier').value,
+    contract_type:          document.getElementById('contract_type').value,
+    has_tech_support:       +document.getElementById('has_tech_support').value,
+    international_plan:     +document.getElementById('international_plan').value,
+  };
+
+  try {
+    const r = await fetch(`${API}/predict`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json();
+    showResult(d);
+  } catch (e) {
+    alert('API error: ' + e.message);
+  }
+
+  btn.disabled = false;
+  btn.textContent = '▶ Predict Churn';
+}
+
+// ── Render result ─────────────────────────────────────────────────────────────
+function showResult(d) {
+  document.getElementById('emptyState').style.display = 'none';
+  const ra = document.getElementById('resultArea');
+  ra.style.display = 'flex';
+
+  const prob = d.churn_probability;
+  const pct = Math.round(prob * 100);
+  const tierClass = { CRITICAL: 'critical', HIGH: 'high', MEDIUM: 'medium', LOW: 'low' }[d.risk_tier] || 'low';
+  const barColor = { CRITICAL: '#ff4d6d', HIGH: '#fbbf24', MEDIUM: '#60a5fa', LOW: '#00e5a0' }[d.risk_tier] || '#00e5a0';
+
+  document.getElementById('probDisplay').textContent = pct + '%';
+  document.getElementById('probDisplay').className = 'prob-big ' + tierClass;
+  document.getElementById('tierDisplay').textContent = d.risk_tier;
+  document.getElementById('tierDisplay').className = 'risk-tier ' + tierClass;
+
+  const bar = document.getElementById('probBar');
+  bar.style.background = barColor;
+  setTimeout(() => bar.style.width = pct + '%', 50);
+
+  // SHAP factors
+  const fl = document.getElementById('factorList');
+  fl.innerHTML = '';
+  if (d.top_factors && d.top_factors.length > 0) {
+    const maxImpact = Math.max(...d.top_factors.map(f => Math.abs(parseFloat(f.impact))));
+    d.top_factors.forEach(f => {
+      const impact = parseFloat(f.impact);
+      const pctWidth = Math.round((Math.abs(impact) / maxImpact) * 100);
+      const color = impact > 0 ? '#ff4d6d' : '#00e5a0';
+      fl.innerHTML += `
+        <div class="factor-item">
+          <div class="factor-name">${f.feature.replace(/_/g,' ')}</div>
+          <div class="factor-bar-wrap">
+            <div class="factor-bar" style="width:${pctWidth}%;background:${color}"></div>
+          </div>
+          <div class="factor-val" style="color:${color}">${f.impact}</div>
+        </div>`;
+    });
+  } else {
+    fl.innerHTML = '<div style="font-size:0.65rem;color:var(--muted)">SHAP factors not available</div>';
+  }
+
+  // Action box
+  const actionColors = { CRITICAL: 'rgba(255,77,109,0.08)', HIGH: 'rgba(251,191,36,0.08)', MEDIUM: 'rgba(96,165,250,0.08)', LOW: 'rgba(0,229,160,0.08)' };
+  const actionBorder = { CRITICAL: '#ff4d6d', HIGH: '#fbbf24', MEDIUM: '#60a5fa', LOW: '#00e5a0' };
+  const ab = document.getElementById('actionBox');
+  ab.style.background = actionColors[d.risk_tier];
+  ab.style.borderLeft = `3px solid ${actionBorder[d.risk_tier]}`;
+  ab.innerHTML = `<strong style="font-size:0.6rem;letter-spacing:0.1em;text-transform:uppercase;display:block;margin-bottom:0.3rem">Recommended Action</strong>${d.recommended_action}`;
+}
+
+checkStatus();
+</script>
+</body>
+</html>

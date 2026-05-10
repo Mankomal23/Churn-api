@@ -1,0 +1,33 @@
+{
+  "feature_cols": [
+    "tenure_months",
+    "monthly_charges",
+    "total_charges",
+    "num_products",
+    "support_tickets_90d",
+    "days_since_last_login",
+    "monthly_usage_minutes",
+    "payment_failures_12m",
+    "plan_tier",
+    "contract_type",
+    "has_tech_support",
+    "international_plan",
+    "lifetime_value",
+    "usage_per_month",
+    "ticket_rate",
+    "is_inactive"
+  ],
+  "cat_cols": [
+    "plan_tier",
+    "contract_type"
+  ],
+  "metrics": {
+    "roc_auc": 0.8395,
+    "f1": 0.571,
+    "precision": 0.6562,
+    "recall": 0.5053
+  },
+  "threshold": 0.5,
+  "model_type": "EnsembleModel",
+  "shap_available": true
+}
